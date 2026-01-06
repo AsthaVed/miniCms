@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mini CMS – Next.js Caching & Revalidation Demo
 
-## Getting Started
+This project demonstrates how caching, SSR, ISR, and on-demand
+revalidation work in Next.js (App Router).
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Pages & Caching Strategy
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### `/posts` – SSG + ISR (Cached Page)
+- This page is statically generated.
+- It uses Incremental Static Regeneration (ISR) with:
+  `export const revalidate = 60`
+- The page is cached to improve performance.
+- Cache is automatically refreshed every 60 seconds.
+- Cache can also be manually refreshed using on-demand revalidation.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Why cached?**
+- Blog/post listing does not change on every request.
+- Caching improves speed and scalability.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+### `/posts/[id]` – SSR (Not Cached)
+- This page uses Server-Side Rendering.
+- It is marked with:
+  `export const dynamic = "force-dynamic"`
+- Data is always fetched fresh from the store.
+- No caching is used.
 
-To learn more about Next.js, take a look at the following resources:
+**Why SSR?**
+- Individual post details should always show the latest content.
+- This ensures users never see stale data.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### `/admin` – Server Action (No Cache)
+- This page contains a Server Action.
+- Clicking the button:
+  - Updates content in the in-memory store.
+  - Triggers on-demand revalidation for `/posts`.
 
-## Deploy on Vercel
+**Why no cache?**
+- Admin actions must always execute immediately.
+- Cached behavior is not suitable for mutations.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## API Routes
+
+### `/api/posts`
+- Returns all posts or a single post by ID.
+- Used for demonstration or external consumption.
+- Not used internally by Server Components.
+
+---
+
+### `/api/revalidate`
+- Updates content in the store.
+- Calls `revalidatePath("/posts")`.
+- Forces the cached `/posts` page to rebuild instantly.
+
+---
+
+## How Revalidation Works
+
+1. `/posts` is cached using ISR.
+2. Admin clicks the button on `/admin`.
+3. A Server Action calls `/api/revalidate`.
+4. Content is updated in memory.
+5. `revalidatePath("/posts")` clears the cache.
+6. Next request to `/posts` serves fresh content.
+
+---
+
+## Assumptions
+
+- Data is stored in an in-memory store (no database).
+- This is a demo project focused on caching behavior.
+- In a real application knowing production DB and auth would be required.
+- Server Components access data directly instead of calling internal APIs.
+
+---
+
+## Summary
+
+| Route        | Strategy | Cached |
+|-------------|----------|--------|
+| `/posts`     | SSG + ISR | Yes |
+| `/posts/[id]`| SSR       | No |
+| `/admin`     | Server Action | No |
+| `/api/*`     | API Routes | No |
